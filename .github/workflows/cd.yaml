@@ -1,18 +1,157 @@
-name: CD
+name: CD (App Store Sync)
 
 on:
+  # 手动创建并发布 Release 时触发；CI 用 GITHUB_TOKEN 建的 Release 不会触发该事件，
+  # 由 ci.yaml 派发 repository_dispatch 补齐（见下方 plugin-release）
   release:
-    types:
-      - published
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要同步到应用商店的 Release tag（如 v1.0.0）"
+        required: true
+        type: string
+  repository_dispatch:
+    types: [plugin-release]
+
+# 同一个 Release 只同步一次，重复触发排队串行执行
+concurrency:
+  group: cd-${{ github.event.release.id || github.event.inputs.tag || github.event.client_payload.tag }}
+  cancel-in-progress: false
 
 jobs:
-  cd:
-    uses: halo-sigs/reusable-workflows/.github/workflows/plugin-cd.yaml@v3
+  appstore-release:
+    name: 同步到 Halo 应用商店
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: write
-    with:
-      ui-path: ui
-      pnpm-version: 9
-      node-version: 22
-      java-version: 21
-      skip-appstore-release: true
+      contents: read
+    # 顶层判断三种触发来源；tag 必须带 v 前缀，与 CI 的产物 tag 约定一致
+    if: ${{ (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')) || github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && startsWith(github.event.client_payload.tag, 'v')) }}
+    # 只在 job 级落地成环境变量，步骤里才能用 if 判断是否配置了令牌
+    env:
+      HALO_PAT: ${{ secrets.HALO_PAT }}
+      APP_ID: ${{ secrets.APP_ID }}
+    steps:
+      - name: 校验 Release（手动触发）
+        id: manual_check
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          TAG=$(printf '%s' "$INPUT_TAG" | tr -d '[:space:]')
+          if [[ "$TAG" != v* ]]; then
+            echo "::error::Release tag 必须以 v 开头（如 v1.0.0），当前输入：$TAG"
+            exit 1
+          fi
+          gh api "/repos/{owner}/{repo}/releases/tags/$TAG" --jq .id > /dev/null \
+            || { echo "::error::Release $TAG 不存在，请先在 GitHub 发布该 tag"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG 存在"
+
+      # 检出 Release 对应的 tag，保证后续判断基于发布时的代码状态。
+      # 手动触发时优先用手动校验步骤 trim 过的 tag，避免输入带空格导致 checkout 失败
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.manual_check.outputs.tag || github.event.release.tag_name || github.event.client_payload.tag }}
+
+      - name: 解析 Release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_EVENT_ID: ${{ github.event.release.id }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            TAG="$RELEASE_EVENT_TAG"
+            ID="$RELEASE_EVENT_ID"
+          elif [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
+            TAG="$DISPATCH_TAG"
+            ID=$(gh api "/repos/{owner}/{repo}/releases/tags/$TAG" --jq .id)
+          else
+            TAG=$(printf '%s' "$INPUT_TAG" | tr -d '[:space:]')
+            ID=$(gh api "/repos/{owner}/{repo}/releases/tags/$TAG" --jq .id)
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "::notice::Release tag=$TAG id=$ID"
+
+      # ci.yaml 在 sync-halo=false 时注入该标记，用于「只发 Release、暂不上面」的中间态
+      - name: 检查跳过同步标记
+        id: sync-check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          BODY=$(gh release view "$TAG" --json body --jq .body)
+          if echo "$BODY" | grep -q 'skip-halo-sync'; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release $TAG 标记了跳过应用商店同步，本次跳过"
+            echo "::warning::如需同步，重新手动触发 ci.yaml 并把「同步到 Halo」设为开启"
+          else
+            echo "skipped=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 下载 Release 制品
+        if: steps.sync-check.outputs.skipped == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        # 不加 || true 时 gh 会直接以非 0 退出，后面的「列出实际附件」提示就看不到了
+        run: gh release download "$TAG" --dir dist --pattern "*.jar" || true
+
+      # 上传前先确认制品可安装：应用商店只收可读的插件包，
+      # 缺 JAR 或 JAR 内没有 plugin.yaml 时直接失败，避免把坏包推到商店
+      - name: 校验制品
+        if: steps.sync-check.outputs.skipped == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          JAR_COUNT=$(ls dist/*.jar 2>/dev/null | wc -l | tr -d ' ')
+          if [[ "$JAR_COUNT" -eq 0 ]]; then
+            echo "::error::Release 附件中没有 jar，请先由 ci.yaml 构建并上传插件包"
+            echo "当前 Release 的附件："
+            gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true
+            exit 1
+          fi
+          for jar in dist/*.jar; do
+            if ! unzip -p "$jar" plugin.yaml > /dev/null 2>&1; then
+              echo "::error::$jar 内缺少 plugin.yaml，不是合法的 Halo 插件包"
+              exit 1
+            fi
+          done
+          ls -la dist/
+
+      # 令牌与应用 ID 必须成对出现：只有 HALO_PAT 而缺 APP_ID 时，
+      # Action 会以更难理解的方式失败，这里提前给出明确原因
+      - name: 校验应用商店配置
+        if: steps.sync-check.outputs.skipped == 'false' && env.HALO_PAT != ''
+        run: |
+          if [[ -z "$APP_ID" ]]; then
+            echo "::error::已配置 HALO_PAT 但缺少 APP_ID，请在仓库 Secrets 中补充应用市场应用 ID（app-xxxxxxxx）"
+            exit 1
+          fi
+          echo "应用商店配置齐全"
+
+      - name: 同步到应用商店
+        if: steps.sync-check.outputs.skipped == 'false' && env.HALO_PAT != ''
+        uses: halo-sigs/reusable-workflows/app-store-release-action@v5
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          app-id: ${{ secrets.APP_ID }}
+          release-id: ${{ steps.release.outputs.id }}
+          assets-dir: dist
+          halo-pat: ${{ secrets.HALO_PAT }}
+
+      # 未配置令牌（首次上架前）不算失败：此时只保留 GitHub Release，
+      # 配好 HALO_PAT 与 APP_ID 后可手动重跑本工作流同步历史版本
+      - name: 提示未配置应用商店令牌
+        if: steps.sync-check.outputs.skipped == 'false' && env.HALO_PAT == ''
+        run: |
+          echo "::warning::未配置 HALO_PAT，跳过应用商店同步"
+          echo "::warning::配置步骤见 .github/workflows.md"

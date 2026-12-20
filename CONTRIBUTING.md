@@ -46,7 +46,7 @@ pnpm --dir ui install
 
 ## 提交前自检
 
-仓库的 CI（`.github/workflows/ci.yaml`）会在 push 与 PR 时执行构建，但建议先在本地跑通：
+仓库的 CI（`.github/workflows/ci.yaml`）只在 push 到 `main` 且插件版本提升时构建并发布，PR 阶段不会自动构建，提交前请先在本机跑通：
 
 ```bash
 ./gradlew clean build     # 后端编译 + 控制台 UI 构建 + 打包，必须通过

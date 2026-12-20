@@ -1,18 +1,274 @@
-name: CI
+name: CI (Build & Release)
 
 on:
+  # 自动触发：push 到 main 且 plugin.yaml 的版本较上一提交提升时，构建并发布 Release
   push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+    branches: [main]
+  # 手动触发：仅用于「重新发布当前版本」（如 Release 资产丢失、需要重传）；
+  # 发新版本请先提升 gradle.properties 与 plugin.yaml 的版本号再推送，不在这里改版本
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "是否发布 GitHub Release（false 时仅构建并留档）"
+        required: false
+        type: boolean
+        default: true
+      tag:
+        description: "发布 tag（可留空，按 plugin.yaml 版本推导为 v<version>；填写时必须与推导结果一致）"
+        required: false
+        type: string
+      release-type:
+        description: "Release 类型"
+        required: false
+        type: choice
+        options:
+          - latest
+          - pre-release
+        default: latest
+      sync-halo:
+        description: "是否同步到 Halo 应用商店（false 时在 Release 说明中注入跳过标记）"
+        required: false
+        type: boolean
+        default: true
+
+# 同一分支串行：Release 资产以最后一次上传为准，并发会互相覆盖
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  ci:
-    uses: halo-sigs/reusable-workflows/.github/workflows/plugin-ci.yaml@v3
-    with:
-      ui-path: "ui"
-      pnpm-version: 9
-      node-version: 22
-      java-version: 21
+  version-check:
+    name: 检测版本号是否提升
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      trigger: ${{ steps.check.outputs.trigger }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # 需要历史提交对比版本号
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 版本检测
+        id: check
+        run: |
+          echo "触发事件: ${{ github.event_name }}"
+          if [[ "${{ github.event_name }}" != "push" ]]; then
+            echo "::notice::手动触发：跳过版本增大检测，直接进入构建"
+            echo "trigger=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if node scripts/check-version-bump.mjs; then
+            echo "::notice::版本较上一提交提升，构建并发布"
+            echo "trigger=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::版本未提升、格式不合规或两处版本不一致，本次跳过构建"
+            echo "trigger=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: 构建并发布
+    needs: [version-check]
+    if: needs.version-check.outputs.trigger == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # 建 tag、写 Release、发 repository_dispatch 都需要
+    steps:
+      - uses: actions/checkout@v7
+
+      # plugin.yaml 的 spec.version 进清单，gradle.properties 的 version 决定产物文件名，
+      # 两处不一致会被应用商店判为脏数据，缺一方都直接失败
+      - name: 解析并校验版本号
+        id: version
+        run: |
+          OUTPUT=$(node scripts/check-version-bump.mjs || true)
+          echo "$OUTPUT"
+          VERSION=$(echo "$OUTPUT" | jq -r '.version // empty')
+          PROPERTIES_VERSION=$(echo "$OUTPUT" | jq -r '.gradlePropertiesVersion // empty')
+          if [[ -z "$VERSION" ]]; then
+            echo "::error::无法从 src/main/resources/plugin.yaml 的 spec.version 解析版本号"
+            exit 1
+          fi
+          if [[ "$VERSION" != "$PROPERTIES_VERSION" ]]; then
+            echo "::error::gradle.properties（$PROPERTIES_VERSION）与 plugin.yaml（$VERSION）的版本号不一致"
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "::error::版本号不是合法 semver：$VERSION（应用商店要求 MAJOR.MINOR.PATCH）"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "::notice::本次构建版本 $VERSION，Release tag v$VERSION"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # 根目录没有 package.json，pnpm/action-setup 读不到 ui/package.json 的 packageManager，
+      # 必须显式指定；与 ui/pnpm-lock.yaml 的 lockfileVersion 9.0 同代，且 pnpm 10 默认拦截依赖构建脚本
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # ui 子工程的 pnpmInstall 不做冻结校验，先按锁文件安装，锁文件与 package.json 不一致时尽早失败
+      - name: 安装控制台依赖
+        run: pnpm --dir ui install --frozen-lockfile
+
+      - name: 构建插件包
+        run: ./gradlew build --no-daemon
+
+      - name: 质量门校验
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          JAR="build/libs/plugin-reward-${VERSION}.jar"
+          if [[ ! -f "$JAR" ]]; then
+            echo "::error::未找到构建产物 $JAR"
+            ls -l build/libs/ || true
+            exit 1
+          fi
+          if ! unzip -p "$JAR" plugin.yaml | grep -q "version: \"${VERSION}\""; then
+            echo "::error::JAR 内 plugin.yaml 的版本与 $VERSION 不一致"
+            exit 1
+          fi
+          if ! unzip -l "$JAR" | grep -q "ui/ui-plugin.json"; then
+            echo "::error::JAR 内缺少控制台产物 ui/ui-plugin.json"
+            exit 1
+          fi
+          if ! unzip -l "$JAR" | grep -q "logo.png"; then
+            echo "::error::JAR 内缺少 logo.png（应用商店要求清单里的 logo 可解析）"
+            exit 1
+          fi
+          echo "质量门通过：$JAR"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin-reward-${{ steps.version.outputs.version }}
+          path: build/libs/plugin-reward-*.jar
+          if-no-files-found: error
+
+      # 手动触发时只确认「发布哪个 tag」，不修改工作区版本号：
+      # 发新版本的正确路径是提升版本号后 push，避免产物版本与仓库状态不一致
+      - name: 校验发布参数（手动触发）
+        id: release-config
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PUBLISH: ${{ github.event.inputs.publish }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          EXPECTED_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [[ "$PUBLISH" == "false" ]]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::publish=false：仅构建并留档，不创建 Release"
+            exit 0
+          fi
+          TAG=$(printf '%s' "$INPUT_TAG" | tr -d '[:space:]')
+          [[ -z "$TAG" ]] && TAG="$EXPECTED_TAG"
+          [[ "$TAG" == v* ]] || TAG="v$TAG"
+          if [[ "$TAG" != "$EXPECTED_TAG" ]]; then
+            echo "::error::输入的 tag（$TAG）与仓库版本推导的 tag（$EXPECTED_TAG）不一致"
+            echo "::error::发新版本请先提升 gradle.properties 与 plugin.yaml 的版本号再推送"
+            exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::发布 tag $TAG"
+
+      # 自动触发时按版本号建 tag；已存在且指向同一提交则跳过（幂等），
+      # 指向别的提交则失败：说明版本号被复用，继续发布会覆盖已发布的制品
+      - name: 创建 tag（push 触发）
+        if: github.event_name == 'push'
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          REMOTE_SHA=$(git ls-remote origin "refs/tags/$TAG^{}" | awk 'NR == 1 {print $1}')
+          if [[ -z "$REMOTE_SHA" ]]; then
+            REMOTE_SHA=$(git ls-remote origin "refs/tags/$TAG" | awk 'NR == 1 {print $1}')
+          fi
+          if [[ -n "$REMOTE_SHA" ]]; then
+            if [[ "$REMOTE_SHA" != "$EXPECTED_SHA" ]]; then
+              echo "::error::远程 tag $TAG 已指向 $REMOTE_SHA，而不是当前提交 $EXPECTED_SHA"
+              exit 1
+            fi
+            echo "远程已存在指向当前提交的 tag $TAG，跳过创建"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+            echo "已创建并推送 tag $TAG"
+          fi
+
+      - name: 发布 GitHub Release
+        if: github.event_name == 'push' || steps.release-config.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TYPE: ${{ github.event.inputs.release-type || 'latest' }}
+          SYNC_HALO: ${{ github.event.inputs.sync-halo }}
+        run: |
+          JAR="build/libs/plugin-reward-${VERSION}.jar"
+          FLAGS=()
+          # 版本号自带预发布段（如 1.0.0-beta.1）时自动打 prerelease 标记，
+          # 否则 GitHub Releases 会把它当成最新正式版
+          if [[ "$RELEASE_TYPE" == "pre-release" || "$VERSION" == *-* ]]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          # 说明来源：有 release.md 就用它；sync-halo=false 时追加隐藏标记，
+          # cd.yaml 检测到该标记会跳过应用商店同步
+          NOTES_FILE=""
+          if [[ -f release.md ]]; then
+            cp release.md /tmp/notes.md
+            NOTES_FILE="/tmp/notes.md"
+          fi
+          if [[ "$SYNC_HALO" == "false" ]]; then
+            printf '%s\n\n<!-- skip-halo-sync -->' "$(cat /tmp/notes.md 2>/dev/null)" > /tmp/notes.md
+            NOTES_FILE="/tmp/notes.md"
+            echo "::notice::sync-halo=false：已注入跳过标记，CD 不会同步应用商店"
+          fi
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$JAR" --clobber
+            if [[ -n "$NOTES_FILE" ]]; then
+              gh release edit "$TAG" --notes-file "$NOTES_FILE"
+            fi
+            gh release edit "$TAG" "${FLAGS[@]}" --draft=false
+            echo "已更新 Release $TAG 的资产"
+          else
+            if [[ -n "$NOTES_FILE" ]]; then
+              gh release create "$TAG" "$JAR" "${FLAGS[@]}" --title "$TAG" --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" "$JAR" "${FLAGS[@]}" --title "$TAG" --generate-notes
+            fi
+            echo "已创建 Release $TAG"
+          fi
+
+      # GITHUB_TOKEN 创建的 Release 不会触发 release:published（GitHub 防递归），
+      # 必须显式派发事件让 cd.yaml 接手应用商店同步
+      - name: 通知 CD 同步应用商店
+        if: github.event_name == 'push' || steps.release-config.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/dispatches" \
+            -d "{\"event_type\":\"plugin-release\",\"client_payload\":{\"tag\":\"$TAG\"}}"
+          echo "已派发 plugin-release（tag=$TAG），cd.yaml 将同步应用商店"
