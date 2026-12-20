@@ -293,8 +293,8 @@ public class RewardPublicEndpoint implements CustomEndpoint {
     }
 
     /**
-     * 限流维度按来源 IP。站点在反向代理之后时依赖 Halo 对转发头的解析，
-     * 代理未透传时所有访客会共享同一份配额。
+     * 限流维度按来源 IP。Halo 2.28 起按可信代理配置解析并写回远端地址，站点在反向代理或
+     * CDN 之后时需配置 halo.proxy.trusted-proxies 或 halo.proxy.client-ip-header，否则所有访客共享配额。
      */
     private static String clientIp(ServerRequest request) {
         return request.remoteAddress()

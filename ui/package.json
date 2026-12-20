@@ -13,13 +13,13 @@
     "type-check": "vue-tsc --build"
   },
   "dependencies": {
-    "@halo-dev/api-client": "^2.27.0",
-    "@halo-dev/components": "^2.27.0",
-    "@halo-dev/ui-shared": "^2.27.0",
+    "@halo-dev/api-client": "^2.28.0",
+    "@halo-dev/components": "^2.28.0",
+    "@halo-dev/ui-shared": "^2.28.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
-    "@halo-dev/ui-plugin-bundler-kit": "^2.27.0",
+    "@halo-dev/ui-plugin-bundler-kit": "^2.28.0",
     "@iconify/json": "^2.2.570",
     "@tsconfig/node20": "^20.1.11",
     "@types/jsdom": "^21.1.7",

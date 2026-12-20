@@ -5,7 +5,7 @@ metadata:
   name: plugin-reward
 spec:
   enabled: false
-  requires: ">=2.27.0"
+  requires: ">=2.28.0"
   version: 1.0.0
   author:
     name: 楠南NanNan

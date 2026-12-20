@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { axiosInstance } from "@halo-dev/api-client";
-import { utils } from "@halo-dev/ui-shared";
 import {
   Dialog,
   Toast,
@@ -11,12 +10,16 @@ import {
   VEntity,
   VEntityContainer,
   VEntityField,
+  VFilterDropdown,
+  VListToolbar,
   VLoading,
   VPageHeader,
+  VPageShell,
   VPagination,
   VSpace,
   VTag,
 } from "@halo-dev/components";
+import { utils } from "@halo-dev/ui-shared";
 import { computed, onMounted, ref, watch } from "vue";
 import IconHandCoins from "~icons/lucide/hand-coins";
 import RecordEditModal from "../components/RecordEditModal.vue";
@@ -47,10 +50,9 @@ const loading = ref(false);
 const total = ref(0);
 const page = ref(1);
 const size = ref(20);
-const statusFilter = ref("");
+const statusFilter = ref<string | undefined>(undefined);
 const keyword = ref("");
 const selected = ref<string[]>([]);
-const selectMode = ref(false);
 const pendingTotal = ref(0);
 const syncing = ref(false);
 const currencySymbol = ref("¥");
@@ -63,15 +65,10 @@ const editVisible = ref(false);
 const createVisible = ref(false);
 
 const statusItems = [
-  { label: "全部状态", value: "" },
   { label: "待确认", value: "PENDING" },
   { label: "已确认", value: "CONFIRMED" },
   { label: "已拒绝", value: "REJECTED" },
 ];
-
-const allSelected = computed(
-  () => records.value.length > 0 && selected.value.length === records.value.length
-);
 
 /**
  * 后端参数错误返回 ProblemDetail（detail），插件自造的校验错误返回 message，
@@ -140,12 +137,27 @@ function onSizeChange() {
   fetchRecords();
 }
 
-function openEdit(record: RewardRecord) {
-  if (!canManage.value) {
+let searchTimer: number | undefined;
+let skipNextKeywordFetch = false;
+
+/** 清空筛选只拉取一次：状态变更会立即触发加载，本轮关键词 watcher 不再重复防抖加载。 */
+function clearFilters() {
+  const statusActive = statusFilter.value !== undefined;
+  const keywordActive = keyword.value !== "";
+  if (!statusActive && !keywordActive) {
     return;
   }
-  if (selectMode.value) {
-    toggleOne(record.metadata.name);
+  skipNextKeywordFetch = keywordActive;
+  statusFilter.value = undefined;
+  keyword.value = "";
+  if (!statusActive) {
+    page.value = 1;
+    fetchRecords();
+  }
+}
+
+function openEdit(record: RewardRecord) {
+  if (!canManage.value) {
     return;
   }
   selectedRecord.value = record;
@@ -153,29 +165,21 @@ function openEdit(record: RewardRecord) {
 }
 
 /**
- * VButton 声明的 click 事件不携带原生事件，`@click.stop` 拿不到 event 会直接抛错，
- * 既不执行处理函数也阻止不了冒泡；这里按点击目标判断，行内操作按钮带 reward-row-action，
- * 标签兜底用来应对 VButton 将来不再渲染成 button 的情况。
+ * Halo 2.28 起 VButton 的点击事件会传递原生 MouseEvent，行内按钮已用 .stop 阻止冒泡；
+ * 这里再按点击目标兜底，避免复选框与按钮点击同时打开编辑弹窗。
  */
 function onEntityClick(record: RewardRecord, event: MouseEvent) {
   const target = event.target as HTMLElement | null;
-  if (target?.closest(".reward-row-action, button, a, input")) {
+  if (target?.closest("button, a, input")) {
     return;
   }
   openEdit(record);
 }
 
-function toggleSelectMode() {
-  selectMode.value = !selectMode.value;
-  selected.value = [];
-}
-
-function toggleAll() {
-  if (allSelected.value) {
-    selected.value = [];
-    return;
-  }
-  selected.value = records.value.map((item) => item.metadata.name);
+function onSelectAllChange(checked: boolean) {
+  selected.value = checked
+    ? records.value.map((item) => item.metadata.name)
+    : [];
 }
 
 function toggleOne(name: string) {
@@ -374,10 +378,10 @@ function statusLabel(value?: string) {
   return "待确认";
 }
 
-function statusTheme(value?: string): "default" | "primary" | "danger" {
+function statusColor(value?: string): "neutral" | "primary" | "danger" {
   if (value === "CONFIRMED") return "primary";
   if (value === "REJECTED") return "danger";
-  return "default";
+  return "neutral";
 }
 
 watch(statusFilter, () => {
@@ -385,9 +389,12 @@ watch(statusFilter, () => {
   fetchRecords();
 });
 
-let searchTimer: number | undefined;
 watch(keyword, () => {
   window.clearTimeout(searchTimer);
+  if (skipNextKeywordFetch) {
+    skipNextKeywordFetch = false;
+    return;
+  }
   searchTimer = window.setTimeout(() => {
     page.value = 1;
     fetchRecords();
@@ -401,180 +408,175 @@ onMounted(() => {
 </script>
 
 <template>
-  <VPageHeader title="打赏">
-    <template #icon>
-      <IconHandCoins />
+  <VPageShell>
+    <template #header>
+      <VPageHeader title="打赏">
+        <template #icon>
+          <IconHandCoins />
+        </template>
+        <template #actions>
+          <VSpace>
+            <VButton v-if="canManage" color="primary" @click="createVisible = true">新增</VButton>
+            <VButton v-if="canManage" color="neutral" :disabled="syncing" @click="confirmSyncAfdian">
+              同步爱发电
+            </VButton>
+            <VButton v-if="canManage" color="neutral" @click="exportCsv">导出 CSV</VButton>
+          </VSpace>
+        </template>
+      </VPageHeader>
     </template>
-    <template #actions>
-      <VSpace>
-        <VButton v-if="canManage" type="primary" @click="createVisible = true">新增</VButton>
-        <VButton v-if="canManage" type="secondary" :disabled="syncing" @click="confirmSyncAfdian">
-          同步爱发电
-        </VButton>
-        <VButton v-if="canManage" type="secondary" @click="exportCsv">导出 CSV</VButton>
-        <VButton type="secondary" :disabled="loading" @click="fetchRecords">刷新</VButton>
-      </VSpace>
-    </template>
-  </VPageHeader>
 
-  <div class="reward-page-wrap">
-    <VAlert
-      v-if="pendingTotal > 0"
-      :title="`有 ${pendingTotal} 条待确认的打赏记录`"
-      type="default"
-      :closable="false"
-      class="reward-alert"
-    >
-      <template #description>
-        <button
-          v-if="statusFilter !== 'PENDING'"
-          type="button"
-          class="reward-alert__link"
-          @click="statusFilter = 'PENDING'"
-        >
-          查看并处理
-        </button>
-        <span v-else>当前已在查看待确认记录</span>
-      </template>
-    </VAlert>
+    <div class="reward-stack">
+      <VAlert
+        v-if="pendingTotal > 0"
+        :title="`有 ${pendingTotal} 条待确认的打赏记录`"
+        color="neutral"
+        :closable="false"
+      >
+        <template v-if="statusFilter === 'PENDING'" #description>
+          当前已在查看待确认记录
+        </template>
+        <template v-if="statusFilter !== 'PENDING'" #actions>
+          <VButton size="sm" variant="ghost" color="primary" @click="statusFilter = 'PENDING'">
+            查看并处理
+          </VButton>
+        </template>
+      </VAlert>
 
-    <VCard>
-      <div class="reward-toolbar">
-        <div class="reward-toolbar__search">
-          <SearchInput v-model="keyword" placeholder="输入关键词搜索" />
-        </div>
-        <div class="reward-toolbar__filters">
-          <FilterDropdown v-model="statusFilter" label="状态" :items="statusItems" />
-          <FilterCleanButton v-if="statusFilter" @click="statusFilter = ''" />
-        </div>
-        <div class="reward-toolbar__right">
-          <span class="reward-toolbar__total">共 {{ total }} 条</span>
-          <VButton
-            v-if="canManage"
-            size="sm"
-            :type="selectMode ? 'secondary' : 'default'"
-            @click="toggleSelectMode"
+      <VCard flush>
+        <template #toolbar>
+          <VListToolbar
+            :selectable="canManage"
+            :selected-count="selected.length"
+            :item-count="records.length"
+            :refreshing="loading"
+            batch-actions-placement="action-bar"
+            @select-all-change="onSelectAllChange"
+            @clear-filters="clearFilters"
+            @clear-selection="selected = []"
+            @refresh="fetchRecords"
           >
-            {{ selectMode ? "退出批量" : "批量操作" }}
-          </VButton>
-        </div>
-      </div>
-
-      <div v-if="selectMode" class="reward-batch">
-        <VSpace class="reward-batch__actions">
-          <VButton size="sm" @click="toggleAll">{{ allSelected ? "取消全选" : "全选本页" }}</VButton>
-          <VButton size="sm" :disabled="!selected.length" @click="selected = []">清空</VButton>
-          <VButton size="sm" type="secondary" :disabled="!selected.length" @click="batchStatus('CONFIRMED')">
-            批量确认
-          </VButton>
-          <VButton size="sm" type="secondary" :disabled="!selected.length" @click="batchStatus('REJECTED')">
-            批量拒绝
-          </VButton>
-          <VButton size="sm" type="danger" :disabled="!selected.length" @click="batchDelete">批量删除</VButton>
-        </VSpace>
-        <span class="reward-toolbar__total">已选 {{ selected.length }} 条</span>
-      </div>
-
-      <VLoading v-if="loading" />
-
-      <VEmpty
-        v-else-if="records.length === 0"
-        title="暂无打赏记录"
-        message="访客在打赏页提交后会出现在这里，也可以点击右上角「新增」手动补录。"
-      />
-
-      <VEntityContainer v-else>
-        <VEntity
-          v-for="record in records"
-          :key="record.metadata.name"
-          class="reward-entity"
-          :is-selected="selected.includes(record.metadata.name)"
-          @click="onEntityClick(record, $event)"
-        >
-          <template v-if="selectMode" #checkbox>
-            <input
-              type="checkbox"
-              :checked="selected.includes(record.metadata.name)"
-              @click.stop="toggleOne(record.metadata.name)"
-            />
-          </template>
-          <template #start>
-            <div class="reward-item">
-              <img
-                v-if="record.spec.avatar"
-                class="reward-avatar"
-                :src="record.spec.avatar"
-                alt=""
-                loading="lazy"
+            <template #search>
+              <SearchInput v-model="keyword" placeholder="输入关键词搜索" />
+            </template>
+            <template #filters>
+              <VFilterDropdown
+                v-model="statusFilter"
+                label="状态"
+                :options="statusItems"
+                show-clear-option
+                clear-label="全部状态"
               />
-              <div class="reward-item__body">
-                <div class="reward-item__name">{{ record.spec.nickname || "匿名" }}</div>
-                <div class="reward-item__desc">{{ record.spec.message || "未填写留言" }}</div>
-              </div>
-            </div>
-          </template>
-          <template #end>
-            <VEntityField>
-              <template #description>
-                <span class="reward-amount">{{ formatAmount(record.spec.amount) }}</span>
-              </template>
-            </VEntityField>
-            <VEntityField :description="methodLabel(record.spec.method)" />
-            <VEntityField
-              :description="formatTime(record.spec.rewardTime || record.metadata.creationTimestamp)"
-            />
-            <VEntityField>
-              <template #description>
-                <VTag :theme="statusTheme(record.spec.status)">
-                  {{ statusLabel(record.spec.status) }}
-                </VTag>
-              </template>
-            </VEntityField>
-            <VSpace>
-              <VButton
-                v-if="canManage && record.spec.status !== 'CONFIRMED'"
-                class="reward-row-action"
-                size="sm"
-                type="secondary"
-                @click="changeStatus(record, 'CONFIRMED')"
-              >
-                确认
+            </template>
+            <template #batchActions>
+              <VButton color="primary" variant="soft" @click="batchStatus('CONFIRMED')">
+                批量确认
               </VButton>
-              <VButton
-                v-if="canManage && record.spec.status !== 'REJECTED'"
-                class="reward-row-action"
-                size="sm"
-                type="secondary"
-                @click="changeStatus(record, 'REJECTED')"
-              >
-                拒绝
-              </VButton>
-              <VButton
-                v-if="canManage"
-                class="reward-row-action"
-                size="sm"
-                type="danger"
-                @click="removeRecord(record)"
-              >
-                删除
-              </VButton>
-            </VSpace>
-          </template>
-        </VEntity>
-      </VEntityContainer>
+              <VButton variant="ghost" @click="batchStatus('REJECTED')">批量拒绝</VButton>
+              <VButton color="danger" variant="ghost" @click="batchDelete">批量删除</VButton>
+            </template>
+          </VListToolbar>
+        </template>
 
-      <div v-if="records.length > 0" class="reward-pagination">
-        <VPagination
-          v-model:page="page"
-          v-model:size="size"
-          :total="total"
-          :size-options="[20, 50, 100]"
-          @update:page="fetchRecords"
-          @update:size="onSizeChange"
+        <VLoading v-if="loading" />
+
+        <VEmpty
+          v-else-if="records.length === 0"
+          title="暂无打赏记录"
+          message="访客在打赏页提交后会出现在这里，也可以点击右上角「新增」手动补录。"
         />
-      </div>
-    </VCard>
-  </div>
+
+        <VEntityContainer v-else>
+          <VEntity
+            v-for="record in records"
+            :key="record.metadata.name"
+            class="reward-entity"
+            :is-selected="selected.includes(record.metadata.name)"
+            @click="onEntityClick(record, $event)"
+          >
+            <template v-if="canManage" #checkbox>
+              <input
+                type="checkbox"
+                :checked="selected.includes(record.metadata.name)"
+                :aria-label="`选择 ${record.spec.nickname || '匿名用户'} 的记录`"
+                @click.stop="toggleOne(record.metadata.name)"
+              />
+            </template>
+            <template #start>
+              <div class="reward-item">
+                <img
+                  v-if="record.spec.avatar"
+                  class="reward-avatar"
+                  :src="record.spec.avatar"
+                  alt=""
+                  loading="lazy"
+                />
+                <div class="reward-item__body">
+                  <div class="reward-item__name">{{ record.spec.nickname || "匿名" }}</div>
+                  <div class="reward-item__desc">{{ record.spec.message || "未填写留言" }}</div>
+                </div>
+              </div>
+            </template>
+            <template #end>
+              <VEntityField>
+                <template #description>
+                  <span class="reward-amount">{{ formatAmount(record.spec.amount) }}</span>
+                </template>
+              </VEntityField>
+              <VEntityField :description="methodLabel(record.spec.method)" />
+              <VEntityField
+                :description="formatTime(record.spec.rewardTime || record.metadata.creationTimestamp)"
+              />
+              <VEntityField>
+                <template #description>
+                  <VTag :color="statusColor(record.spec.status)">
+                    {{ statusLabel(record.spec.status) }}
+                  </VTag>
+                </template>
+              </VEntityField>
+              <VSpace>
+                <VButton
+                  v-if="canManage && record.spec.status !== 'CONFIRMED'"
+                  size="sm"
+                  color="neutral"
+                  @click.stop="changeStatus(record, 'CONFIRMED')"
+                >
+                  确认
+                </VButton>
+                <VButton
+                  v-if="canManage && record.spec.status !== 'REJECTED'"
+                  size="sm"
+                  color="neutral"
+                  @click.stop="changeStatus(record, 'REJECTED')"
+                >
+                  拒绝
+                </VButton>
+                <VButton
+                  v-if="canManage"
+                  size="sm"
+                  color="danger"
+                  @click.stop="removeRecord(record)"
+                >
+                  删除
+                </VButton>
+              </VSpace>
+            </template>
+          </VEntity>
+        </VEntityContainer>
+
+        <template #footer>
+          <VPagination
+            v-model:page="page"
+            v-model:size="size"
+            :total="total"
+            :size-options="[20, 50, 100]"
+            @update:page="fetchRecords"
+            @update:size="onSizeChange"
+          />
+        </template>
+      </VCard>
+    </div>
+  </VPageShell>
 
   <RecordEditModal
     v-if="editVisible && selectedRecord"
@@ -587,163 +589,63 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.reward-page-wrap {
-  padding: 1rem;
-}
+@layer halo-plugins.plugin-reward {
+  .reward-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
 
-.reward-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
+  .reward-entity {
+    cursor: pointer;
+  }
 
-.reward-toolbar__search {
-  display: flex;
-  flex: 0 1 240px;
-  min-width: 0;
-}
+  /* 金额是列表里需要一眼看到的信息，视觉权重高于右侧的支付方式与时间。 */
+  .reward-amount {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--ui-color-foreground);
+    font-variant-numeric: tabular-nums;
+  }
 
-/* 搜索组件根元素宽度由 Halo 决定，这里让它填满容器 */
-.reward-toolbar__search > * {
-  width: 100%;
-}
-
-.reward-toolbar__filters {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.reward-toolbar__right {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-left: auto;
-}
-
-/* 手机竖屏：第一行只放搜索框，第二行放状态筛选与操作入口 */
-@media (max-width: 640px) {
-  .reward-toolbar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.5rem 0.75rem;
+  .reward-item {
+    display: flex;
     align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
   }
 
-  .reward-toolbar__search {
-    grid-column: 1 / -1;
+  .reward-item__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .reward-item__name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ui-color-foreground);
+  }
+
+  .reward-item__desc {
+    font-size: 0.8125rem;
+    color: var(--ui-color-foreground-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .reward-avatar {
+    width: 38px;
+    height: 38px;
     flex: none;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-color-surface);
+    object-fit: cover;
+    box-shadow: 0 0 0 1px var(--ui-color-border);
   }
-
-  .reward-toolbar__filters {
-    grid-column: 1;
-    flex-wrap: wrap;
-  }
-
-  .reward-toolbar__right {
-    grid-column: 2;
-    margin-left: 0;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-  }
-}
-
-.reward-toolbar__total {
-  font-size: 0.8125rem;
-  color: #9ca3af;
-  white-space: nowrap;
-}
-
-.reward-batch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  background: #f9fafb;
-}
-
-.reward-batch__actions {
-  flex-wrap: wrap;
-}
-
-.reward-pagination {
-  margin-top: 0.75rem;
-}
-
-.reward-entity {
-  cursor: pointer;
-}
-
-.reward-alert {
-  margin-bottom: 1rem;
-}
-
-.reward-alert__link {
-  border: none;
-  background: transparent;
-  color: #4ccba0;
-  font-size: 0.8125rem;
-  cursor: pointer;
-  padding: 0;
-}
-
-.reward-alert__link:hover {
-  text-decoration: underline;
-}
-
-/* 金额是列表里需要一眼看到的信息，视觉权重高于右侧的支付方式与时间。 */
-.reward-amount {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: #1f2328;
-  font-variant-numeric: tabular-nums;
-}
-
-.reward-item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.reward-item__body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.reward-item__name {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #1f2328;
-}
-
-.reward-item__desc {
-  font-size: 0.8125rem;
-  color: #6b7280;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.reward-avatar {
-  width: 38px;
-  height: 38px;
-  flex: none;
-  border-radius: 8px;
-  background: #fff;
-  object-fit: cover;
-  box-shadow:
-    0 0 0 1px rgba(15, 23, 42, 0.08),
-    0 1px 2px rgba(15, 23, 42, 0.06);
 }
 </style>

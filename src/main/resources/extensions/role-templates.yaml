@@ -28,6 +28,7 @@ metadata:
   annotations:
     rbac.authorization.halo.run/module: "打赏管理"
     rbac.authorization.halo.run/display-name: "打赏记录查看"
+    rbac.authorization.halo.run/description: "可在「内容 → 打赏」查看打赏记录列表与详情"
     rbac.authorization.halo.run/ui-permissions: |
       ["plugin:plugin-reward:records:view"]
 rules:
@@ -45,6 +46,7 @@ metadata:
   annotations:
     rbac.authorization.halo.run/module: "打赏管理"
     rbac.authorization.halo.run/display-name: "打赏记录管理"
+    rbac.authorization.halo.run/description: "新增、编辑、确认、拒绝、删除与导出打赏记录，并同步爱发电订单"
     rbac.authorization.halo.run/dependencies: |
       ["plugin-reward-role-view"]
     rbac.authorization.halo.run/ui-permissions: |

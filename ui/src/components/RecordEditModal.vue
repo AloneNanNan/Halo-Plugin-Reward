@@ -34,7 +34,7 @@ const modal = ref<InstanceType<typeof VModal> | null>(null);
 const saving = ref(false);
 const isEdit = computed(() => Boolean(props.record));
 
-/** 后端返回 ISO 时间串，datetime-local 只认本地时区的 `YYYY-MM-DDTHH:mm`。 */
+/** 后端返回 ISO 时间串，datetimepicker 只认本地时区的 `YYYY-MM-DDTHH:mm`。 */
 function toLocalInput(value?: string) {
   return value ? utils.date.toDatetimeLocal(new Date(value)) : "";
 }
@@ -124,12 +124,13 @@ async function onSubmit(values: Record<string, unknown>) {
       :config="{ validationVisibility: 'submit' }"
       @submit="onSubmit"
     >
-      <div class="record-form">
+      <div class="formkit-stack divide-y divide-border">
         <FormKit type="number" name="amount" label="打赏金额" step="0.01" min="0.01" max="1000000" validation="required|min:0.01|max:1000000" />
         <FormKit
-          type="datetime-local"
+          type="datetimepicker"
           name="rewardTime"
           label="打赏时间"
+          :clearable="true"
           help="补录历史打赏时填实际时间；留空表示沿用记录入库时间，已有时间不会被清空"
         />
         <FormKit type="text" name="nickname" label="昵称" maxlength="30" validation="required" />
@@ -153,7 +154,7 @@ async function onSubmit(values: Record<string, unknown>) {
     <template #footer>
       <VSpace>
         <!-- @vue-ignore -->
-        <VButton type="secondary" :loading="saving" @click="$formkit.submit('reward-record-form')">
+        <VButton color="neutral" :loading="saving" @click="$formkit.submit('reward-record-form')">
           保存
         </VButton>
         <VButton @click="modal?.close()">取消</VButton>

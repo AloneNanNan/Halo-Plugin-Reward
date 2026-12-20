@@ -37,7 +37,7 @@
 
 「启用打赏页面」开关只影响 `/reward` 页面、`GET /public/config`、`GET /public/captcha` 与 `POST /records`；`GET /public/wall` 与 `GET /public/stats` 不受该开关影响，便于主题在其它页面展示数据。
 
-来源 IP 取自 Halo 解析后的请求远端地址，部署在 CDN / 反向代理之后时需确保代理透传 `X-Forwarded-For`，否则所有访客共享同一份配额。
+来源 IP 由 Halo 按可信代理配置解析（Halo 2.28 起通过 `halo.proxy.trusted-proxies` 与可选的 `halo.proxy.client-ip-header` 控制），部署在 CDN / 反向代理之后时需按 Halo 文档把代理地址加入可信列表或指定真实 IP 请求头，否则所有访客共享同一份配额。
 
 ### 获取页面配置
 
