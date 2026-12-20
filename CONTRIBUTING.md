@@ -1,14 +1,18 @@
 # 贡献指南
 
-感谢你愿意为 **打赏插件（plugin-reward）** 贡献代码！本仓库是 Halo 插件，构建分后端（Gradle + Java）与控制台前端（Vue + Vite）两部分，和普通前端项目略有不同。
+欢迎参与 **打赏插件（plugin-reward）** 的开发。本项目是 Halo 插件，构建分后端（Gradle + Java）与控制台前端（Vue + Vite）两部分，构建方式与普通前端项目略有不同，动手前建议先看一下这份说明。
 
-**两份文档的分工**：本文件写**协作流程**（环境准备、自检、提 PR）；代码库知识——目录约定、构建产物、权限模型、注释规范、常见坑——统一维护在根目录 [`AGENTS.md`](./AGENTS.md)，**改代码前请先读对应章节**。
+这里只写参与贡献的流程：准备环境、本地调试、自检、提交 PR。代码库知识（目录约定、构建产物、权限模型、注释规范、发布说明写法以及常见坑）统一放在根目录的 [`AGENTS.md`](./AGENTS.md)，修改代码前请先读对应章节。使用 AI 辅助开发时，也请先让工具阅读 AGENTS.md 的「硬规则」，并由你自己把关提交与推送。
 
-> 面向 AI 协作者：请先读 AGENTS.md 的「硬规则」；AI 不得私自 `commit` / `push`，也不得改动版本号。
+## 开始之前
+
+- 小改动（错别字、文案、样式微调等）可以直接提 PR。
+- 新功能或较大的改动，建议先开 [Issue](https://github.com/AloneNanNan/Halo-Plugin-Reward/issues/new/choose) 说明想法，确认方向后再动手。
+- Bug 反馈请使用 Issue 模板；使用上的疑问可先查阅 [README](./README.md) 与 [`dev/`](./dev) 下的接口文档。
 
 ## 快速开始
 
-需要 **Halo >= 2.27.0**、**JDK 21**、**Node.js 22+** 与 **pnpm 9**；用 DevTools 起本地 Halo 还需要 **Docker**。
+环境要求：**Halo >= 2.27.0**、**JDK 21**、**Node.js 22+** 与 **pnpm 9**；用 DevTools 起本地 Halo 还需要 **Docker**。
 
 ```bash
 # 克隆项目（Fork 后请 clone 你自己的仓库）
@@ -31,7 +35,7 @@ pnpm --dir ui install
 | `pnpm --dir ui dev` | 控制台 UI 的 watch 模式 |
 | `pnpm --dir ui lint` | 控制台 UI 的 oxlint + eslint 检查（带 `--fix`） |
 
-> 产物说明：`build/`、`ui/build/` 都是构建产物，勿手改也勿提交。注意 `src/main/resources/static/dist/` 是主题侧 `/reward` 页面用的**手写**脚本与样式（不是构建产物），需要随代码提交。
+> 说明：`build/`、`ui/build/` 都是构建产物，勿手改也勿提交。注意 `src/main/resources/static/dist/` 是主题侧 `/reward` 页面用的**手写**脚本与样式（不是构建产物），需要随代码提交。
 
 ## 本地调试
 
@@ -59,9 +63,13 @@ git status --short        # 确认没有 build/、ui/build/、node_modules、gen
 | 爱发电 | 「同步爱发电」能拉到订单，昵称头像补全；回调能入库 |
 | 设置表单 | 新增或改名的字段能在后台保存并读到 |
 
+## 交互与视觉一致性
+
+新增功能时，请先参考插件已有的实现（前台脚本与样式、后台 Vue 组件、表格与弹窗的交互写法、接口错误的提示方式等），能复用就直接复用，保持与现有页面一致的交互与视觉，不要自己另写一套。
+
 ## 提 PR 流程
 
-常规流程：**Fork → 建分支 → 改代码 → 本地自检 → 提交 → 提 PR**。
+整体流程：Fork 仓库 → 新建分支 → 修改代码 → 本地自检 → 提交 → 发起 PR。
 
 ### 1. 建分支
 
@@ -76,9 +84,9 @@ git checkout -b docs/xxx        # 文档
 
 格式：`<type>: <中文描述>`，关联 issue 时在末尾加 `(#N)`，多个用空格分隔。
 
-- `feat` — 新功能；`fix` — 修复；`refactor` — 重构；`perf` — 性能；`chore` — 构建、依赖等杂项；`docs` — 文档
-- 一次提交只做一件事；复杂改动在正文用 `-` 逐项列出
-- 只写该提交的交付差异，不写「发现问题 → 修复」的开发过程
+- 常用 `type`：`feat`（新功能）、`fix`（修复）、`refactor`（重构）、`perf`（性能）、`chore`（构建、依赖等杂项）、`docs`（文档）；各类型的选取原则见 [AGENTS.md](./AGENTS.md) 的「提交规范」。
+- 关联的 issue 编号写在括号里，多个用空格分隔（如 `(#17 #19)`）。
+- 一次提交只做一件事；复杂改动在正文用 `-` 逐项列出；只说明最终交付的改动，不要写开发过程。
 
 示例：
 
@@ -90,6 +98,8 @@ fix: 修复弹窗提交成功后按钮无法再次点击
 > 完整规则（含 AI 侧约束）见 AGENTS.md 的「提交规范」。
 
 ### 3. PR 描述模板
+
+PR 描述可以参考下面的结构，方便维护者快速了解改动：
 
 ```markdown
 ## 改动内容
@@ -107,12 +117,19 @@ fix: 修复弹窗提交成功后按钮无法再次点击
 ## 是否涉及设置项 / 权限 / 数据模型
 
 （改动了 settings.yaml、role-templates.yaml 或 RewardRecord 字段？是的话说明对现有站点的影响）
+
+## 参考的开源项目
+
+（如有参考或复用其他开源项目，请注明项目、链接与许可证；没有可写「无」）
 ```
 
 ## 其他
 
-- **硬性规定**：不得修改版本号（`src/main/resources/plugin.yaml` 的 `spec.version` 与 `gradle.properties` 的 `version`，由维护者按发布节奏统一提升）；不得提交构建产物；新增运行时依赖需在 PR 中说明理由。
-- **数据与安全**：涉及访客隐私字段（联系方式、交易单号）、导出、权限、外部请求的改动，请在 PR 描述中写明影响面；不要在日志里输出 Token。
+- **注意事项**：不要修改版本号（`src/main/resources/plugin.yaml` 的 `spec.version` 与 `gradle.properties` 的 `version`，由维护者按发布节奏统一提升），也不要提交构建产物；版本号与构建产物相关说明见 AGENTS.md 的「硬规则」。
+- **发布 / CI 流程文件**：`.github/workflows/`、`build.gradle` 等涉及自动构建、发版与商店发布，确需调整时请先开 Issue 沟通。
+- **功能与设置项**：不要擅自删除已有功能、修改默认值或公开行为；调整 `extensions/settings.yaml` 设置项时需同步 `config/` 字段与 `RewardConfigVo`（改动会影响到现有站点的已存设置，请在 PR 中说明）。
+- **参考开源项目与第三方资源**：参考或复用其他开源项目的代码、样式或思路时，请在 PR 中注明项目、链接与许可证；不要删除第三方资源已有的版权 / 许可证信息。
+- **PR 范围**：一个 PR 尽量聚焦一件事，不要夹带无关重构或修改。
+- **数据与安全**：涉及访客隐私字段（联系方式、交易单号）、导出、权限、外部请求的改动，请在 PR 描述中写明影响面；爱发电 Token 只存 Halo 密钥，不要在日志、截图或描述中泄露原文。
 - **报 Bug / 提建议**：请在 [Issues](https://github.com/AloneNanNan/Halo-Plugin-Reward/issues) 中说明 Halo 版本、插件版本、复现步骤与预期结果。
-- **使用疑问**：也可先查阅 [README](./README.md) 与 [`dev/`](./dev) 下的接口文档。
 - **许可证**：本项目基于 [GPL-3.0](./LICENSE) 开源，提交贡献即代表同意代码以 GPL-3.0 协议分发。项目最初由 Halo 官方脚手架 [`halo-dev/plugin-starter`](https://github.com/halo-dev/plugin-starter) 生成。
