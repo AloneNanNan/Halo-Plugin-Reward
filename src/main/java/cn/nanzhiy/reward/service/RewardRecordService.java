@@ -128,6 +128,62 @@ public class RewardRecordService {
     }
 
     /**
+     * 待确认与已确认记录中是否存在相同交易单号；已拒绝记录不拦截重新提交。
+     */
+    public Mono<Boolean> existsActiveTransactionNo(String transactionNo, String excludeName) {
+        if (!StringUtils.hasText(transactionNo)) {
+            return Mono.just(false);
+        }
+        var options = ListOptions.builder()
+            .fieldQuery(and(
+                equal("spec.transactionNo", transactionNo),
+                or(
+                    equal("spec.status", RewardRecord.STATUS_PENDING),
+                    equal("spec.status", RewardRecord.STATUS_CONFIRMED)
+                )
+            ))
+            .build();
+        return client.listAll(RewardRecord.class, options, Sort.unsorted())
+            .filter(record -> excludeName == null
+                || record.getMetadata() == null
+                || !excludeName.equals(record.getMetadata().getName()))
+            .hasElements();
+    }
+
+    /**
+     * 编辑或变更状态时查重：修改单号，或已拒绝记录重新变为有效状态都会触发。
+     * 单号未变且已在有效状态时不查重，避免历史重复记录无法编辑或改为已拒绝。
+     */
+    public Mono<Boolean> isTransactionNoConflicting(String name, String transactionNo,
+        String targetStatus) {
+        return client.fetch(RewardRecord.class, name)
+            .flatMap(record -> {
+                var spec = record.getSpec();
+                var currentNo = spec == null ? null : spec.getTransactionNo();
+                var currentStatus = spec == null ? null : spec.getStatus();
+                var resolvedNo = transactionNo == null ? currentNo : transactionNo;
+                if (!StringUtils.hasText(resolvedNo)) {
+                    return Mono.just(false);
+                }
+                var resolvedStatus = StringUtils.hasText(targetStatus)
+                    ? targetStatus.trim().toUpperCase(Locale.ROOT) : currentStatus;
+                var noChanged = !resolvedNo.equals(currentNo);
+                var enteringActive = isActiveStatus(resolvedStatus)
+                    && !isActiveStatus(currentStatus);
+                if (!noChanged && !enteringActive) {
+                    return Mono.just(false);
+                }
+                return existsActiveTransactionNo(resolvedNo, name);
+            })
+            .defaultIfEmpty(false);
+    }
+
+    private static boolean isActiveStatus(String status) {
+        return RewardRecord.STATUS_PENDING.equals(status)
+            || RewardRecord.STATUS_CONFIRMED.equals(status);
+    }
+
+    /**
      * 仅更新请求中出现的字段，避免部分更新清空其它内容；打赏时间传 null 一律视为不修改，
      * 不提供「清空回退」语义。
      */

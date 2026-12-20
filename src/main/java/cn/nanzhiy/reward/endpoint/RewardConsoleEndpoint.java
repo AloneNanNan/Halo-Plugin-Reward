@@ -96,7 +96,14 @@ public class RewardConsoleEndpoint {
         spec.setSource("manual");
         var record = new RewardRecord();
         record.setSpec(spec);
-        return recordService.create(record);
+        return recordService.existsActiveTransactionNo(spec.getTransactionNo(), null)
+            .flatMap(duplicated -> {
+                if (duplicated) {
+                    return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "该交易单号已被其他记录使用"));
+                }
+                return recordService.create(record);
+            });
     }
 
     @PutMapping("/batch-status")
@@ -104,7 +111,7 @@ public class RewardConsoleEndpoint {
         var status = requireStatus(param.getStatus());
         var names = requireNames(param.getNames());
         return Flux.fromIterable(names)
-            .concatMap(name -> recordService.updateStatus(name, status))
+            .concatMap(name -> updateStatusChecked(name, status))
             .count()
             .map(count -> Map.of("updated", count));
     }
@@ -134,14 +141,33 @@ public class RewardConsoleEndpoint {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, timeError);
             }
         }
-        return recordService.updateSpec(name, spec);
+        return recordService.isTransactionNoConflicting(
+                name, spec.getTransactionNo(), spec.getStatus())
+            .flatMap(duplicated -> {
+                if (duplicated) {
+                    return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "该交易单号已被其他记录使用"));
+                }
+                return recordService.updateSpec(name, spec);
+            });
     }
 
     @PutMapping("/{name}/status")
     public Mono<RewardRecord> updateStatus(@PathVariable("name") String name,
         @RequestBody StatusParam param) {
         var status = requireStatus(param.getStatus());
-        return recordService.updateStatus(name, status);
+        return updateStatusChecked(name, status);
+    }
+
+    private Mono<RewardRecord> updateStatusChecked(String name, String status) {
+        return recordService.isTransactionNoConflicting(name, null, status)
+            .flatMap(duplicated -> {
+                if (duplicated) {
+                    return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "该交易单号已被其他记录使用"));
+                }
+                return recordService.updateStatus(name, status);
+            });
     }
 
     @DeleteMapping("/{name}")

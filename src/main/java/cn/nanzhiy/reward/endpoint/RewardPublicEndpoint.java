@@ -201,12 +201,20 @@ public class RewardPublicEndpoint implements CustomEndpoint {
                         throw new IllegalArgumentException("请先登录后再提交打赏记录");
                     }
                     var record = buildRecord(param, recordSettings);
-                    return recordService.create(record)
-                        .doOnNext(saved -> notificationService.notifyNewRecord(saved, "page"))
-                        .flatMap(saved -> ServerResponse.ok().bodyValue(Map.of(
-                            "message", recordSettings.isAutoApprove()
-                                ? "感谢你的支持" : "已提交，等待站长确认后展示",
-                            "status", saved.getSpec().getStatus())));
+                    return recordService.existsActiveTransactionNo(
+                            record.getSpec().getTransactionNo(), null)
+                        .flatMap(duplicated -> {
+                            if (duplicated) {
+                                throw new IllegalArgumentException("该交易单号已提交过，请勿重复提交");
+                            }
+                            return recordService.create(record)
+                                .doOnNext(saved ->
+                                    notificationService.notifyNewRecord(saved, "page"))
+                                .flatMap(saved -> ServerResponse.ok().bodyValue(Map.of(
+                                    "message", recordSettings.isAutoApprove()
+                                        ? "感谢你的支持" : "已提交，等待站长确认后展示",
+                                    "status", saved.getSpec().getStatus())));
+                        });
                 });
             }))
             .onErrorResume(IllegalArgumentException.class,

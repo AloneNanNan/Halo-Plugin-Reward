@@ -37,6 +37,8 @@
 
 「启用打赏页面」开关只影响 `/reward` 页面、`GET /public/config`、`GET /public/captcha` 与 `POST /records`；`GET /public/wall` 与 `GET /public/stats` 不受该开关影响，便于主题在其它页面展示数据。
 
+来源 IP 取自 Halo 解析后的请求远端地址，部署在 CDN / 反向代理之后时需确保代理透传 `X-Forwarded-For`，否则所有访客共享同一份配额。
+
 ### 获取页面配置
 
 ```
@@ -166,7 +168,7 @@ Content-Type: application/json
 | `method` | 否 | `wechat` 或 `alipay`，默认 `wechat` |
 | `message` | 否 | 留言，最长 200，仅当后台开启留言时保存 |
 | `contact` | 否 | 联系方式，最长 100，仅后台可见 |
-| `transactionNo` | 条件 | 后台开启「要求填写交易单号」时必填，最长 64 |
+| `transactionNo` | 条件 | 后台开启「要求填写交易单号」时必填，最长 64；与待确认或已确认记录重复时返回 `400`，已拒绝记录不拦截重新提交 |
 | `avatar` | 否 | 头像地址，最长 500，仅当后台开启头像时保存 |
 | `captchaId` / `captchaCode` | 条件 | 后台开启验证码时必填 |
 
@@ -195,7 +197,7 @@ Content-Type: application/json
 
 | 状态码 | 场景 |
 | --- | --- |
-| 400 | 参数校验失败（金额非法、昵称过长、验证码错误、未登录提交、请求体不是合法 JSON 等） |
+| 400 | 参数校验失败（金额非法、昵称过长、验证码错误、未登录提交、交易单号重复、请求体不是合法 JSON 等） |
 | 429 | 提交过于频繁（每 IP 10 分钟 5 次）或验证码获取过于频繁（每 IP 1 分钟 10 次） |
 | 500 | 服务端异常（写库失败、验证码渲染失败等），`message` 为通用提示 |
 
@@ -244,7 +246,7 @@ POST /apis/api.reward.nanzhiy.cn/v1alpha1/afdian/webhook
 
 `status` 取值：`PENDING`、`CONFIRMED`、`REJECTED`。
 
-金额上限 `1000000`，最多两位小数；字段超长按原始值校验并返回 `400`，不会静默截断。
+金额上限 `1000000`，最多两位小数；字段超长按原始值校验并返回 `400`，不会静默截断。待确认或已确认记录中的交易单号不可重复，新增、编辑改为重复单号，或已拒绝记录重新改为待确认 / 已确认时返回 `400`；编辑时单号未变更且仍在有效状态不触发查重，避免历史重复记录无法编辑。
 
 > 带名称段的接口（`/records/{name}/status`、`/records/batch-status`、`/records/batch-delete`、`/afdian/sync`）使用 PUT 而不是 POST：Halo 会把「有名称段的 POST」降级为非资源请求，此时资源型权限规则不生效，非超级管理员会被拒绝。
 
