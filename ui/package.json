@@ -36,11 +36,16 @@
     "npm-run-all2": "^9.1.0",
     "oxlint": "^1.98.0",
     "prettier": "3.10.3",
-    "typescript": "~7.0.2",
+    "typescript": "~6.0.3",
     "unplugin-icons": "^24.0.1",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "minimatch": "^11.0.19"
+    }
   },
   "packageManager": "pnpm@9.15.9"
 }
