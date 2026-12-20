@@ -6,12 +6,14 @@
 | --- | --- | --- |
 | `ci.yaml` | push 到 `main`（版本提升时）/ 手动 | 构建插件包 + 质量门 + 发布 GitHub Release，并派发事件通知 CD |
 | `cd.yaml` | Release 发布（tag 以 `v` 开头）/ 手动 / 被 ci 派发 | 把 Release 中的插件包同步到 Halo 应用商店 |
+| `codeql.yml` | push / PR 到 `main` / 手动 | CodeQL 静态安全扫描（Java + 前端），结果见仓库 `Security → Code scanning` |
 
-辅助脚本：
+辅助脚本与配置：
 
 | 文件 | 用途 |
 | --- | --- |
 | `scripts/check-version-bump.mjs` | 读取 `plugin.yaml` 的 `spec.version` 与 `gradle.properties` 的 `version`，校验两处一致、semver 合规、且较上一提交提升；可本地独立运行 |
+| `.github/dependabot.yml` | 每月自动开 PR 升级 Actions 版本、`ui/` 的 npm 依赖与 Gradle 依赖 |
 
 ## 发版流程（推荐路径）
 
@@ -83,6 +85,20 @@ node scripts/check-version-bump.mjs 1.0.0    # 指定基线，验证判定逻辑
 
 配置位置：仓库 `Settings → Secrets and variables → Actions`。
 
+## codeql.yml — 安全扫描
+
+- **Java**：`build-mode: manual`，先跑 `./gradlew compileJava` 再分析。`compileJava` 不依赖 `processResources`，不会触发前端构建，因此无需安装 `ui` 依赖
+- **前端**：`build-mode: none`，纯静态分析，无需构建
+- 手动触发时可选 `security-extended` / `security-and-quality` 查询套件，默认用标准安全查询
+- 同一分支有新提交时取消旧扫描（`cancel-in-progress: true`）
+- 私有仓库需要 GitHub Advanced Security 才能使用，本仓库为公开仓库
+
+## dependabot.yml — 依赖更新
+
+每月自动开 PR：Actions 版本、`ui/` 的 npm 依赖、Gradle 依赖。Gradle 中 Halo platform 版本的提升可能影响兼容性，合并前需要真机验证。
+
+合并 `ui/` 的依赖 PR 后，本地跑一次 `./gradlew clean build` 确认产物正常（`ui/build/`、`ui/node_modules/` 不入库，构建时自动安装依赖）。
+
 ## 其他约定
 
 - **版本号来源**：`plugin.yaml` 的 `spec.version` 与 `gradle.properties` 的 `version` 必须同步；两处不一致时 CI 直接失败
@@ -90,4 +106,4 @@ node scripts/check-version-bump.mjs 1.0.0    # 指定基线，验证判定逻辑
 - **预发布版本**（如 `1.0.0-beta.1`）：版本号合法即可构建发布，Release 会带预发布标记；应用商店是否接收预发布版本官方文档未明确，以提交结果为准
 - **产物只有 JAR**：`plugin.yaml` 在 JAR 内，不需要单独上传
 - **Release 说明**：仓库根目录存在 `release.md` 时用其内容作为 Release 说明（写法见 AGENTS.md 的「更新日志规范」），不存在则用 GitHub 自动生成的提交记录
-- **PR 不触发构建**：版本未提升时 push 只跑版本检测（几秒），不会编译；改动是否可编译以本地 `./gradlew clean build` 为准
+- **ci.yaml 不跑 PR**：版本未提升时 push 只跑版本检测（几秒），不会编译；PR 阶段只有 `codeql.yml` 扫描（Java 仅 `compileJava`），完整构建与打包仍以本地 `./gradlew clean build` 为准

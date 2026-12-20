@@ -1,0 +1,41 @@
+version: 2
+updates:
+  # Actions 版本：自动跟进大版本，按生态合并成一个 PR
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci
+
+  # 控制台前端依赖在 ui/ 下，锁文件是 pnpm-lock.yaml
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 10
+    versioning-strategy: increase
+    groups:
+      npm:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore
+
+  # Gradle 依赖与插件版本；Halo platform 的提升需真机验证后再合并
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      gradle:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: build

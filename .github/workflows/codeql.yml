@@ -1,0 +1,89 @@
+name: "CodeQL Security Scan"
+
+on:
+  # main 的每次提交都扫描 Java 与 JavaScript/TypeScript
+  push:
+    branches:
+      - main
+  # 目标分支为 main 的 PR 也扫描
+  pull_request:
+    branches:
+      - main
+  merge_group:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      query_suite:
+        description: "手动运行时使用的 CodeQL 查询套件"
+        required: false
+        type: choice
+        default: default
+        options:
+          - default
+          - security-extended
+          - security-and-quality
+
+# 同一分支/PR 有新提交时取消旧扫描，避免堆积
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Java 必须拿到真实编译产物才能分析，所以用 manual build；
+          # 前端是纯静态分析，不需要任何构建步骤
+          - language: java-kotlin
+            build_mode: manual
+          - language: javascript-typescript
+            build_mode: none
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 JDK
+        if: matrix.build_mode == 'manual'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # 非手动触发时 inputs.query_suite 为空串，默认查询走第一个分支
+      - name: 初始化 CodeQL（默认查询）
+        if: ${{ inputs.query_suite == '' || inputs.query_suite == 'default' }}
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build_mode }}
+
+      - name: 初始化 CodeQL（指定查询套件）
+        if: ${{ inputs.query_suite != '' && inputs.query_suite != 'default' }}
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build_mode }}
+          queries: ${{ inputs.query_suite }}
+
+      # compileJava 不依赖 processResources，因此不会触发 buildFrontend，
+      # 这里不需要安装 ui 的依赖
+      - name: 编译（仅 Java）
+        if: matrix.build_mode == 'manual'
+        run: ./gradlew compileJava --no-daemon --console=plain
+
+      - name: 执行分析并上传结果
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
