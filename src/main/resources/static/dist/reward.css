@@ -37,7 +37,6 @@
   line-height: 1.7;
 }
 
-/* 页头 */
 .reward-header {
   margin-bottom: 2rem;
 }
@@ -57,7 +56,6 @@
   font-size: 0.95rem;
 }
 
-/* 两栏布局 */
 .reward-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
@@ -96,7 +94,6 @@
   font-weight: 600;
 }
 
-/* 收款码 */
 .reward-pays {
   display: flex;
   flex-wrap: wrap;
@@ -183,7 +180,6 @@
   font-size: 0.85rem;
 }
 
-/* 展开按钮 */
 .reward-open-form {
   display: block;
   width: 100%;
@@ -204,7 +200,6 @@
   background: rgba(128, 128, 128, 0.06);
 }
 
-/* 赞助者墙 */
 .reward-wall-list {
   margin: 0;
   padding: 0;
@@ -313,7 +308,6 @@
   color: var(--rw-text);
 }
 
-/* 图片放大 */
 .reward-lightbox {
   position: fixed;
   inset: 0;

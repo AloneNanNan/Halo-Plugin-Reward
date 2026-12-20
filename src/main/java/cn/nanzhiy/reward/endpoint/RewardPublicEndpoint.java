@@ -32,9 +32,6 @@ import run.halo.app.core.extension.endpoint.CustomEndpoint;
 import run.halo.app.extension.GroupVersion;
 import run.halo.app.infra.AnonymousUserConst;
 
-/**
- * 前台使用的公开接口。仅暴露打赏页所需的只读配置、赞助者墙与记录提交能力。
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor

@@ -188,7 +188,7 @@ function toggleOne(name: string) {
 }
 
 /**
- * 状态变更确认弹窗，单条与批量共用一套文案与错误处理。
+ * 单条与批量共用，状态变更文案与错误处理必须保持一致。
  */
 function statusConfirmOptions(
   status: string,
@@ -297,7 +297,7 @@ function batchDelete() {
 }
 
 /**
- * 一次同步最多拉取 250 条订单，属于会写数据的操作，入口处先确认再执行。
+ * 单次同步最多拉取 250 条订单（与后端 SYNC_MAX_PAGES 对应），属于写操作，入口先经 confirmSyncAfdian 确认。
  */
 async function runSync() {
   syncing.value = true;

@@ -34,16 +34,12 @@ import run.halo.app.extension.PageRequestImpl;
 import run.halo.app.extension.ReactiveExtensionClient;
 import run.halo.app.extension.index.query.Condition;
 
-/**
- * 打赏记录读写。
- */
 @Service
 @RequiredArgsConstructor
 public class RewardRecordService {
 
     /**
-     * 排序依赖 spec.rewardTime 的索引，索引值由 {@link RewardRecord#resolveRewardTime} 计算，
-     * 因此未填打赏时间的记录会按入库时间参与排序，不会因为空值落到不确定的位置。
+     * 排序依赖 spec.rewardTime 索引，索引值由 {@link RewardRecord#resolveRewardTime} 计算。
      */
     private static final Sort DEFAULT_SORT =
         Sort.by(Sort.Order.desc("spec.rewardTime"));
@@ -74,9 +70,7 @@ public class RewardRecordService {
         statsInFlight = null;
     }
 
-    /**
-     * 后台分页查询，status 为空表示全部。
-     */
+    /** status 为空表示全部状态。 */
     public Mono<ListResult<RewardRecord>> list(String status, String keyword, int page, int size) {
         var options = ListOptions.builder()
             .fieldQuery(buildQuery(status, keyword))
@@ -95,7 +89,7 @@ public class RewardRecordService {
     }
 
     /**
-     * 状态与关键词的组合条件，列表与导出共用，避免两处口径漂移。
+     * 列表与导出共用，避免两处口径漂移。
      */
     private static Condition buildQuery(String status, String keyword) {
         var statusCondition = status == null || status.isBlank()
@@ -114,9 +108,7 @@ public class RewardRecordService {
         return and(statusCondition, keywordCondition);
     }
 
-    /**
-     * 赞助者墙分页查询：仅已确认的记录。
-     */
+    /** 仅返回已确认的记录。 */
     public Mono<ListResult<RewardRecord>> listWall(int page, int size) {
         var options = ListOptions.builder()
             .fieldQuery(equal("spec.status", RewardRecord.STATUS_CONFIRMED))
@@ -136,8 +128,8 @@ public class RewardRecordService {
     }
 
     /**
-     * 更新记录中可由站长编辑的字段。仅覆盖请求中出现的字段，避免部分更新清空其它内容。
-     * 打赏时间传 null 一律视为不修改，本方法不提供「清空回退」语义。
+     * 仅更新请求中出现的字段，避免部分更新清空其它内容；打赏时间传 null 一律视为不修改，
+     * 不提供「清空回退」语义。
      */
     public Mono<RewardRecord> updateSpec(String name, RewardRecord.Spec patch) {
         return client.fetch(RewardRecord.class, name)
@@ -172,7 +164,6 @@ public class RewardRecordService {
                     spec.setMethod(patch.getMethod().toLowerCase(Locale.ROOT));
                 }
                 if (patch.getStatus() != null && !patch.getStatus().isBlank()) {
-                    // 状态存大写：赞助者墙与统计都按 spec.status 精确匹配
                     spec.setStatus(patch.getStatus().toUpperCase(Locale.ROOT));
                 }
                 return client.update(record)
@@ -280,7 +271,7 @@ public class RewardRecordService {
     }
 
     /**
-     * 转换为前台可见条目：不输出联系方式、交易单号等隐私字段，头像只放行 http(s) 或站内路径。
+     * 前台可见条目必须去掉联系方式、交易单号等隐私字段，头像只放行 http(s) 或站内路径。
      */
     public List<WallItem> toWallItems(List<RewardRecord> records, boolean showAmount) {
         var items = new ArrayList<WallItem>(records.size());

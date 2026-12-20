@@ -13,9 +13,6 @@ import reactor.core.publisher.Mono;
 import run.halo.app.extension.ListResult;
 import run.halo.app.theme.finders.Finder;
 
-/**
- * Finder 实现，注册名为 {@code rewardFinder}，主题中可直接调用。
- */
 @Finder("rewardFinder")
 @Component
 @RequiredArgsConstructor

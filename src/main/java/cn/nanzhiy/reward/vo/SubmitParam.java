@@ -3,9 +3,6 @@ package cn.nanzhiy.reward.vo;
 import java.math.BigDecimal;
 import lombok.Data;
 
-/**
- * 前台提交打赏记录的请求体。
- */
 @Data
 public class SubmitParam {
 

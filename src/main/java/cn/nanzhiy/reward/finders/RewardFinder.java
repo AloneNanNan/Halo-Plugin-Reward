@@ -11,9 +11,6 @@ import run.halo.app.extension.ListResult;
  */
 public interface RewardFinder {
 
-    /**
-     * 打赏页公开配置，包含标题、简介、收款码地址、爱发电主页地址与各开关。
-     */
     Mono<RewardConfigVo> getConfig();
 
     /**
@@ -24,8 +21,5 @@ public interface RewardFinder {
      */
     Mono<ListResult<WallItem>> listWall(int page, int size);
 
-    /**
-     * 打赏汇总统计。
-     */
     Mono<RewardStatsVo> getStats();
 }

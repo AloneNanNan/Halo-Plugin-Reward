@@ -28,10 +28,8 @@ import run.halo.app.notification.NotificationReasonEmitter;
 import run.halo.app.notification.UserIdentity;
 
 /**
- * 打赏通知：新记录提交、爱发电订单入库时提醒管理员。
- *
- * <p>订阅目标为所有拥有 super-role 的用户，避免因管理员用户名不是 admin 而收不到通知。
- * 通知失败不影响主流程。</p>
+ * 订阅目标为所有拥有 super-role 的用户，避免因管理员用户名不是 admin 而收不到通知；
+ * 通知失败不影响主流程。
  */
 @Slf4j
 @Service
@@ -42,7 +40,6 @@ public class RewardNotificationService {
 
     private static final String SUPER_ROLE = "super-role";
 
-    /** 后台打赏记录页面路径。 */
     private static final String MANAGE_PATH = "/console/reward";
 
     /** 管理员列表变化不频繁，缓存以减少每次通知都全量扫描 RoleBinding。 */
@@ -93,7 +90,7 @@ public class RewardNotificationService {
     }
 
     /**
-     * 为所有超级管理员订阅该通知类型，已订阅时 Halo 会自行去重。
+     * 已订阅时 Halo 会自行去重，本地 subscribedAdmins 用于跳过重复请求。
      */
     private Mono<Void> subscribeAll(List<String> names) {
         return Flux.fromIterable(names)

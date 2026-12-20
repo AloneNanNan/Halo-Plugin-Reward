@@ -9,15 +9,11 @@ import lombok.Data;
 @Data
 public class RewardStatsVo {
 
-    /** 累计支持人数。 */
     private int totalCount;
 
-    /** 累计金额。 */
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
-    /** 本月支持人数。 */
     private int monthCount;
 
-    /** 本月金额。 */
     private BigDecimal monthAmount = BigDecimal.ZERO;
 }

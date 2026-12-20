@@ -23,10 +23,8 @@ import run.halo.app.theme.TemplateNameResolver;
 import run.halo.app.theme.router.ModelConst;
 
 /**
- * 注册前台打赏页面路由。
- *
- * <p>模板名称通过 {@link TemplateNameResolver} 解析：主题若提供 reward.html 则优先使用主题模板，
- * 否则回退到插件内置模板。</p>
+ * 模板名称通过 {@link TemplateNameResolver} 解析：主题若提供 reward.html 则优先使用主题模板，
+ * 否则回退到插件内置模板。
  */
 @Configuration(proxyBeanMethods = false)
 @RequiredArgsConstructor

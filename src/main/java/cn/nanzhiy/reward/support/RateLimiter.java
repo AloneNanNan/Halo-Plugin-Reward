@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class RateLimiter {
 
-    /** 清理阈值使用的最长窗口，调用方传入的窗口都不应超过该值。 */
+    /** 清理阈值使用的最长窗口，调用方传入的窗口都必须不超过该值。 */
     private static final Duration MAX_WINDOW = Duration.ofMinutes(10);
 
     private static final int EVICT_THRESHOLD = 2048;

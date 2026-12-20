@@ -11,7 +11,7 @@ public class WallItem {
 
     private String nickname;
 
-    /** 昵称首个码点，供没有头像的记录展示占位字，避免代理对被截断。 */
+    /** 昵称首个码点，供没有头像的记录展示占位字；按码点取，避免把代理对截成半个字符。 */
     private String initial;
 
     private BigDecimal amount;

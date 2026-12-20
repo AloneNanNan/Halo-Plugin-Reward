@@ -67,7 +67,7 @@ public class RewardConfigVo {
     }
 
     /**
-     * 转为 {@code GET /public/config} 的响应体。
+     * 转为公开配置 Map，供 {@code GET /public/config} 与打赏页模板变量使用。
      */
     public Map<String, Object> toMap() {
         var map = new LinkedHashMap<String, Object>();

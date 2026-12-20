@@ -34,9 +34,6 @@ import reactor.core.publisher.Mono;
 import run.halo.app.extension.ListResult;
 import run.halo.app.plugin.ApiVersion;
 
-/**
- * 后台管理接口：记录列表、状态变更、删除与导出。
- */
 @ApiVersion("console.api." + RewardRecord.GROUP + "/v1alpha1")
 @RestController
 @RequiredArgsConstructor
@@ -86,7 +83,7 @@ public class RewardConsoleEndpoint {
         validateCommonFields(spec);
         sanitizeSpec(spec);
         validateImageUrl(spec.getAvatar());
-        // 状态统一存大写，赞助者墙按 spec.status = CONFIRMED 精确匹配
+        // 状态统一存大写：赞助者墙与统计都按 spec.status 精确匹配
         var status = normalizeStatus(spec.getStatus());
         spec.setStatus(status.isEmpty() ? RewardRecord.STATUS_PENDING : status);
         spec.setMethod(normalizeMethod(spec.getMethod()));
@@ -156,7 +153,7 @@ public class RewardConsoleEndpoint {
     }
 
     /**
-     * 导出 CSV。站长通常已经在列表里筛过一遍，这里复用同一组筛选条件，避免导出无关数据。
+     * 复用列表的筛选条件：站长通常已经在列表里筛过一遍，避免导出无关数据。
      */
     @GetMapping("/export")
     public Mono<Void> export(@RequestParam(name = "status", required = false) String status,
@@ -187,7 +184,7 @@ public class RewardConsoleEndpoint {
     }
 
     /**
-     * 拼 CSV。表头带 BOM，Excel 打开中文不乱码。
+     * 表头带 BOM，Excel 打开中文不乱码。
      */
     private static String buildCsv(List<RewardRecord> records) {
         var builder = new StringBuilder("\uFEFF");
@@ -213,8 +210,7 @@ public class RewardConsoleEndpoint {
     }
 
     /**
-     * 去除控制字符。空串保持原样：后台允许把某个字段清空，
-     * 而 null 在编辑接口里表示「不修改」。
+     * 空串或纯空白保持原样：后台允许把某个字段清空，而 null 在编辑接口里表示「不修改」。
      */
     private static void sanitizeSpec(RewardRecord.Spec spec) {
         if (spec == null) {
@@ -234,9 +230,6 @@ public class RewardConsoleEndpoint {
         return InputSanitizer.stripControlChars(value);
     }
 
-    /**
-     * 新增时的必填项校验。
-     */
     private static void validateRequiredFields(RewardRecord.Spec spec) {
         if (spec == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请求内容不能为空");

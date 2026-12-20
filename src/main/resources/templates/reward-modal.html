@@ -2,14 +2,7 @@
 <html lang="zh-CN" xmlns:th="https://www.thymeleaf.org">
 <body>
 
-<!--
-  供主题直接引用的打赏按钮片段。
-
-  使用方式：
-  <div th:replace="~{plugin:plugin-reward:reward-modal :: button}"></div>
-
-  点击后由插件脚本动态弹出打赏表单，样式与插件自带页面一致。
--->
+<!-- 主题引用片段：<div th:replace="~{plugin:plugin-reward:reward-modal :: button}"></div> -->
 <th:block th:fragment="button(label = '我已完成打赏')">
   <script th:src="@{/plugins/plugin-reward/assets/dist/reward-modal.js}" defer></script>
   <button type="button" data-reward-open

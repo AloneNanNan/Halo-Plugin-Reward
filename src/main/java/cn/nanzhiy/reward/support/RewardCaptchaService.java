@@ -22,7 +22,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * 图形验证码：内存存储，一次性使用，5 分钟过期。
+ * 内存存储的图形验证码，5 分钟过期。
  */
 @Slf4j
 @Component
@@ -49,7 +49,7 @@ public class RewardCaptchaService {
     }
 
     /**
-     * 生成一张新的验证码。图片绘制属于阻塞操作，调度到 boundedElastic 执行。
+     * 图片绘制属于阻塞操作，必须调度到 boundedElastic 执行。
      */
     public Mono<CaptchaVo> generate() {
         return Mono.fromCallable(this::doGenerate)

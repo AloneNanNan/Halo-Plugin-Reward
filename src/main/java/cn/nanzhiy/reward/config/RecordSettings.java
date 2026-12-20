@@ -14,7 +14,6 @@ public class RecordSettings {
 
     private boolean allowMessage = true;
 
-    /** 提交时是否校验图形验证码。 */
     private boolean enableCaptcha = true;
 
     /** 开启后前台显示交易单号，且为必填。 */

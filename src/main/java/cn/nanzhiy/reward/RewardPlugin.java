@@ -10,14 +10,11 @@ import run.halo.app.extension.index.IndexSpecs;
 import run.halo.app.plugin.BasePlugin;
 import run.halo.app.plugin.PluginContext;
 
-/**
- * 插件生命周期入口。只做自定义模型的注册与注销，不启动任何后台任务或定时线程。
- */
 @Slf4j
 @Component
 public class RewardPlugin extends BasePlugin {
 
-    /** 与 plugin.yaml 中的 metadata.name 保持一致，用于拼接模板与资源路径。 */
+    /** 必须与 plugin.yaml 中的 metadata.name 一致，用于拼接模板与资源路径。 */
     public static final String NAME = "plugin-reward";
 
     private final SchemeManager schemeManager;
@@ -30,8 +27,7 @@ public class RewardPlugin extends BasePlugin {
     @Override
     public void start() {
         schemeManager.register(RewardRecord.class, indexSpecs -> {
-            // 按打赏时间排序要求该字段建索引；索引值走统一的回落口径，
-            // 未填写打赏时间的记录按入库时间参与排序。
+            // 排序索引必须复用 resolveRewardTime，未填时间的记录才能按入库时间排序
             indexSpecs.add(IndexSpecs.<RewardRecord, Instant>single("spec.rewardTime", Instant.class)
                 .indexFunc(RewardRecord::resolveRewardTime));
 

@@ -8,9 +8,6 @@ import lombok.EqualsAndHashCode;
 import run.halo.app.extension.AbstractExtension;
 import run.halo.app.extension.GVK;
 
-/**
- * 一条打赏记录。由访客在前台提交，或由站长在后台补录。
- */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @GVK(group = RewardRecord.GROUP,
@@ -76,8 +73,7 @@ public class RewardRecord extends AbstractExtension {
 
     /**
      * 打赏时间：优先取站长填写的值，未填写时回落到 Halo 托管的入库时间。
-     * 入库时间不可写，因此所有对外展示、统计与排序都必须经过这里，不能直接读 metadata。
-     * 用于排序索引时同样按此口径计算，避免空值记录排到不确定的位置。
+     * 入库时间不可写，因此展示、统计与排序索引都必须经过这里，不能直接读 metadata。
      */
     public static Instant resolveRewardTime(RewardRecord record) {
         if (record == null) {

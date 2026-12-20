@@ -10,19 +10,14 @@ import org.springframework.util.StringUtils;
  */
 public final class InputSanitizer {
 
-    /** 展示昵称 */
     public static final int MAX_NICKNAME_LENGTH = 30;
 
-    /** 留言 */
     public static final int MAX_MESSAGE_LENGTH = 200;
 
-    /** 联系方式 */
     public static final int MAX_CONTACT_LENGTH = 100;
 
-    /** 交易单号 */
     public static final int MAX_TRANSACTION_NO_LENGTH = 64;
 
-    /** 头像地址 */
     public static final int MAX_AVATAR_LENGTH = 500;
 
     private static final Pattern CONTROL_CHARS = Pattern.compile("\\p{Cntrl}");

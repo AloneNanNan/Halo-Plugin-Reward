@@ -1,4 +1,4 @@
-# Refer https://docs.halo.run/developer-guide/plugin/basics/manifest
+# 清单字段说明见 https://docs.halo.run/developer-guide/plugin/basics/manifest
 apiVersion: plugin.halo.run/v1alpha1
 kind: Plugin
 metadata:

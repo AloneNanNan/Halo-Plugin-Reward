@@ -16,10 +16,7 @@ import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
 /**
- * 爱发电开放平台客户端。
- *
- * <p>全部请求通过 WebClient 发起，具备超时、重试上限与备用域名回退，
- * 不会阻塞 Halo 的请求线程。</p>
+ * 必须非阻塞：全部请求通过 WebClient 发起，带超时、重试上限与备用域名回退，不能占用 Halo 请求线程。
  */
 @Slf4j
 @Component
@@ -100,7 +97,7 @@ public class AfdianClient {
     }
 
     /**
-     * 校验签名是否配置正确，返回原始响应以便展示错误码。
+     * 返回平台原始响应而非布尔值，便于排查签名或配置错误。
      */
     public Mono<Map<String, Object>> pingResult(String userId, String token) {
         return call("ping", "{}", userId, token);

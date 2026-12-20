@@ -11,8 +11,7 @@ const GRADLE_PROPERTIES = new URL("../gradle.properties", import.meta.url);
 const PLUGIN_YAML_PATH = "src/main/resources/plugin.yaml";
 
 /**
- * 只读 spec 块下的 version：plugin.yaml 里 metadata 与 spec.requires 都可能出现 "version" 字样，
- * 直接全文取第一个 version 键会随文件结构调整而失效。
+ * 只读 spec 块下的 version：全文取第一个 version 键会随文件结构调整而失效。
  * @param {string} content
  */
 function readPluginVersion(content) {
@@ -43,8 +42,10 @@ function readGradlePropertiesVersion(content) {
   return content.match(/^version\s*=\s*([^\s#]+)/m)?.[1]?.trim() ?? null;
 }
 
-// 基线：显式参数优先；否则取 HEAD~1 提交中的 plugin.yaml（首次提交时无历史 → null）
-/** @param {string | undefined} explicit */
+/**
+ * 基线：显式参数优先；否则取 HEAD~1 提交中的 plugin.yaml（首次提交时无历史 → null）。
+ * @param {string | undefined} explicit
+ */
 function readBaselineVersion(explicit) {
   if (explicit) return explicit;
   try {
@@ -57,8 +58,10 @@ function readBaselineVersion(explicit) {
   }
 }
 
-// semver 解析（x.y.z，允许 -预发布 后缀），非法返回 null
-/** @param {unknown} raw */
+/**
+ * semver 解析（x.y.z，允许 -预发布 后缀），非法返回 null。
+ * @param {unknown} raw
+ */
 function parseVersion(raw) {
   const m = String(raw).match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
   if (!m) return null;
@@ -75,8 +78,8 @@ function parseVersion(raw) {
   return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ?? "" };
 }
 
-// a > b → 1；a == b → 0；a < b → -1
 /**
+ * 比较版本号：a > b 返回 1，相等返回 0，a < b 返回 -1。
  * @param {{ major: number; minor: number; patch: number; pre: string }} a
  * @param {{ major: number; minor: number; patch: number; pre: string }} b
  */

@@ -39,7 +39,6 @@ function toLocalInput(value?: string) {
   return value ? utils.date.toDatetimeLocal(new Date(value)) : "";
 }
 
-/** 新增默认当前时间；编辑时已有值就回填，没有则留空表示沿用入库时间。 */
 function defaultRewardTime() {
   if (props.record?.spec.rewardTime) {
     return toLocalInput(props.record.spec.rewardTime);
@@ -99,7 +98,7 @@ async function onSubmit(values: Record<string, unknown>) {
     modal.value?.close();
     emit("close");
   } catch (error) {
-    // 后端参数错误返回 ProblemDetail（detail），插件自造的校验错误返回 message
+    // 错误信息可能放在 detail（ProblemDetail）或 message
     const data = (error as { response?: { data?: { detail?: string; message?: string } } })
       ?.response?.data;
     Toast.error(data?.detail || data?.message || "保存失败");

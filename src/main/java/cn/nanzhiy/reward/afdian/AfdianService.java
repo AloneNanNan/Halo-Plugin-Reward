@@ -26,15 +26,12 @@ import run.halo.app.extension.Metadata;
 import run.halo.app.extension.ReactiveExtensionClient;
 import run.halo.app.extension.Secret;
 
-/**
- * 爱发电订单接入：Webhook 入库、手动同步、订单反查与打赏者信息补全。
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AfdianService {
 
-    /** 订单同步时最多拉取的页数，每页 50 条。 */
+    /** 订单同步最多拉取的页数，每页 50 条，共 250 条；前端确认文案需与此保持一致。 */
     private static final int SYNC_MAX_PAGES = 5;
 
     /** 打赏者反查最多翻页数，每页 20 条。 */
@@ -47,10 +44,10 @@ public class AfdianService {
     /** 爱发电订单状态：2 表示已支付。 */
     private static final int ORDER_STATUS_PAID = 2;
 
-    /** metadata.name 长度上限，前缀 "afdian-" 占用 7 个字符。 */
+    /** metadata.name 上限 63 个字符，"afdian-" 前缀占 7 个，剩余 56 给单号。 */
     private static final int MAX_NAME_SUFFIX_LENGTH = 56;
 
-    /** 规整后仍要放得下哈希后缀。 */
+    /** 规整后的长度上限：加上分隔符与 8 位哈希后仍不超过单号余量。 */
     private static final int MAX_NORMALIZED_NAME_LENGTH = 40;
 
     private static final Pattern VALID_NAME_SUFFIX =
@@ -79,9 +76,6 @@ public class AfdianService {
     private record CachedSponsor(Sponsor sponsor, Instant cachedAt) {
     }
 
-    /**
-     * 从 Halo Secret 读取 API Token。
-     */
     public Mono<String> resolveToken(AfdianSettings settings) {
         var secretName = settings.getSecretName();
         if (!StringUtils.hasText(secretName)) {
@@ -114,17 +108,12 @@ public class AfdianService {
         return null;
     }
 
-    /**
-     * 处理一条订单：幂等检查 → 反查校验 → 入库。
-     *
-     * @param order 订单数据（Webhook 或 API 返回的结构）
-     */
     public Mono<RewardRecord> handleOrder(Map<String, Object> order) {
         return handleOrder(order, OrderOptions.webhook());
     }
 
     /**
-     * 单条订单的处理选项：回调路径需要反查订单并通知；手动同步复用整批 Token 与预拉的打赏者表，
+     * 回调路径需要反查订单并通知；手动同步复用整批 Token 与预拉的打赏者表，
      * 避免逐单读 Secret、逐单反查。
      */
     private record OrderOptions(boolean verify, boolean notifyAdmin, String token,
@@ -181,8 +170,8 @@ public class AfdianService {
     }
 
     /**
-     * 用开放平台接口反查订单，确认单号一致、真实存在且支付成功。
-     * 每个失败分支都要留日志：平台已收到成功响应不会重推，静默丢弃将无从排查。
+     * 反查订单，确认单号一致、真实存在且支付成功。每个失败分支都必须留日志：
+     * 平台收到成功响应后不会重推，静默丢弃将无从排查。
      */
     private Mono<Map<String, Object>> verifyOrder(String tradeNo, String userId, String token) {
         var params = "{\"page\":1,\"out_trade_no\":\"" + escapeJson(tradeNo) + "\"}";
@@ -195,7 +184,7 @@ public class AfdianService {
                 }
                 var order = findOrder(result, tradeNo);
                 if (order == null) {
-                    // 刚支付就回调时查询接口可能还没可见，这里不能静默丢弃，否则平台已收到成功响应不会重推。
+                    // 刚支付就回调时查询接口可能尚未可见，必须留日志而不是静默丢弃
                     log.warn("afdian order not found by out_trade_no: {}", tradeNo);
                     return Mono.empty();
                 }
@@ -231,7 +220,7 @@ public class AfdianService {
     }
 
     /**
-     * 补全打赏者昵称与头像。查不到时保持为空，前台回退为匿名展示。
+     * 补全打赏者昵称与头像；查不到时保持为空，前台回退为匿名展示，不阻塞订单入库。
      */
     private Mono<Map<String, Object>> applySponsor(Map<String, Object> data,
         AfdianSettings settings, String token, Map<String, Sponsor> preloaded) {
@@ -358,9 +347,6 @@ public class AfdianService {
         });
     }
 
-    /**
-     * 分页拉取已支付订单并逐条入库。单条订单失败只记日志，不中断整批。
-     */
     private Mono<Integer> syncPages(AfdianSettings settings, String token,
         Map<String, Sponsor> sponsors) {
         var options = OrderOptions.sync(token, sponsors);
@@ -454,9 +440,6 @@ public class AfdianService {
         return entries;
     }
 
-    /**
-     * 校验爱发电配置是否可用。
-     */
     public Mono<Boolean> ping() {
         return settingService.afdian()
             .flatMap(settings -> resolveToken(settings)
