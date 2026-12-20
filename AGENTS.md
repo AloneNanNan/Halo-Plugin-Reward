@@ -68,7 +68,8 @@ Halo 打赏插件（`plugin-reward`）：前台提供 `/reward` 页面，访客�
 
 ## 4. 提交规范
 
-- 格式 `<type>: <中文描述>`，`type` 取 `feat` / `fix` / `refactor` / `perf` / `chore` / `docs`。
+- 格式 `<type>: <中文描述>`，`type` 取 `feat`（新功能）/ `fix`（修复）/ `refactor`（重构）/ `perf`（性能）/ `style`（界面视觉表现调整）/ `docs`（文档）/ `build`（构建脚本、依赖、打包）/ `ci`（CI 与工作流）/ `chore`（杂项，如版本号、目录调整）/ `revert`（回滚既有提交）。
+- 类型按「这次交付的主体」选：一次提交只表达一件事；既修缺陷又加能力时按主体归类；纯视觉调整用 `style`，同时新增了用户可感知的能力则用 `feat`。
 - 一次提交只做一件事；复杂改动在正文用 `-` 逐项列出「改了哪一面」。
 - 只描述相对上一个提交的交付差异，不写开发过程（「发现问题 → 修复」属于日志，不属于提交信息）。
 - 提交前用 `git status` 逐项核对：不得带入 `build/`、`ui/build/`、`ui/node_modules/`、`generated-images/`、`*.log`、`.idea/`；`gradle/wrapper/gradle-wrapper.jar` 与 `ui/pnpm-lock.yaml` 属于必须提交的文件。

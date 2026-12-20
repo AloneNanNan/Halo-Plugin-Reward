@@ -84,7 +84,7 @@ git checkout -b docs/xxx        # 文档
 
 格式：`<type>: <中文描述>`，关联 issue 时在末尾加 `(#N)`，多个用空格分隔。
 
-- 常用 `type`：`feat`（新功能）、`fix`（修复）、`refactor`（重构）、`perf`（性能）、`chore`（构建、依赖等杂项）、`docs`（文档）；各类型的选取原则见 [AGENTS.md](./AGENTS.md) 的「提交规范」。
+- 常用 `type`：`feat`（新功能）、`fix`（修复）、`refactor`（重构）、`perf`（性能）、`style`（界面视觉表现调整）、`docs`（文档）、`build`（构建脚本、依赖、打包）、`ci`（CI 与工作流）、`chore`（杂项，如版本号、目录调整）、`revert`（回滚）；各类型的选取原则见 [AGENTS.md](./AGENTS.md) 的「提交规范」。
 - 关联的 issue 编号写在括号里，多个用空格分隔（如 `(#17 #19)`）。
 - 一次提交只做一件事；复杂改动在正文用 `-` 逐项列出；只说明最终交付的改动，不要写开发过程。
 
